@@ -57,7 +57,7 @@ export default function Market({ call, username, say, complain, onBought, onSign
 
   return (
     <>
-      <h1>For sale now</h1>
+      <h1>Discover and collect NFTs and this is the change to check builds</h1>
       {failed ? (
         <div className="empty">
           <p>The NFTs could not be loaded.</p>
