@@ -2,11 +2,6 @@ pipeline {
     // Change this to the label of your Jenkins agent
     agent { label 'java-agent' }
 
-    environment {
-        // Change this to your AWS region
-        AWS_REGION = 'ap-south-1'
-    }
-
     options {
         disableConcurrentBuilds()
         timeout(time: 30, unit: 'MINUTES')
@@ -16,7 +11,7 @@ pipeline {
     stages {
         stage('Check tools') {
             steps {
-                sh 'javac -version && mvn -version && node --version && docker version && aws --version'
+                sh 'javac -version && mvn -version && node --version && docker version'
             }
         }
 
@@ -48,23 +43,26 @@ pipeline {
             }
         }
 
-        stage('Docker: build and push to ECR') {
+        stage('Docker: build and push to Docker Hub') {
             steps {
-                sh '''
-                    set -eu
-                    ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-                    REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
-                    TAG="$BUILD_NUMBER-$(git rev-parse --short HEAD)"
+                // "dockerhub" is the ID of the username and token saved in Jenkins credentials
+                withCredentials([usernamePassword(credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_TOKEN')]) {
+                    sh '''
+                        set +x -eu
+                        trap 'docker logout' EXIT
+                        echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
 
-                    aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
-                    for part in backend frontend; do
-                        IMAGE="$REGISTRY/nft-$part:$TAG"
-                        docker build --pull -t "$IMAGE" "$part"
-                        docker push "$IMAGE"
-                        docker image rm "$IMAGE"
-                    done
-                    docker logout "$REGISTRY"
-                '''
+                        TAG="$BUILD_NUMBER-$(git rev-parse --short HEAD)"
+                        for part in backend frontend; do
+                            IMAGE="$DOCKERHUB_USER/nft-$part:$TAG"
+                            docker build --pull -t "$IMAGE" "$part"
+                            docker push "$IMAGE"
+                            docker image rm "$IMAGE"
+                            echo "Pushed nft-$part:$TAG"
+                        done
+                    '''
+                }
             }
         }
     }
