@@ -20,6 +20,23 @@ You need Java 21, Maven 3.6.3+ and Node.js 22.12+.
 
 In production, serve `frontend/dist` from a web server such as Nginx and forward `/api` to the backend.
 
+## Run it with Docker Compose
+
+Build both parts first, because the images package the finished files:
+
+```bash
+(cd backend && mvn -B clean package)
+(cd frontend && npm ci && npm run build)
+```
+
+Copy `.env.example` to `.env`, fill in both values, then start everything:
+
+```bash
+docker compose up -d --build
+```
+
+The site is at http://localhost. `docker compose down` stops it and keeps the data.
+
 ## Settings for production
 
 By default the data lives in memory and is lost on restart. Set these environment variables on the backend:

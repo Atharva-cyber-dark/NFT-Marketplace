@@ -1,0 +1,71 @@
+pipeline {
+    // Change this to the label of your Jenkins agent
+    agent { label 'java-agent' }
+
+    environment {
+        // Change this to your AWS region
+        AWS_REGION = 'ap-south-1'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    stages {
+        stage('Check tools') {
+            steps {
+                sh 'javac -version && mvn -version && node --version && docker version && aws --version'
+            }
+        }
+
+        stage('Backend: test and build') {
+            steps {
+                dir('backend') {
+                    sh 'mvn -B clean package'
+                }
+            }
+            post {
+                always {
+                    junit testResults: 'backend/target/surefire-reports/*.xml', allowEmptyResults: true
+                }
+            }
+        }
+
+        stage('Frontend: build') {
+            steps {
+                dir('frontend') {
+                    sh 'npm ci'
+                    sh 'npm run build'
+                }
+            }
+        }
+
+        stage('Save build files') {
+            steps {
+                archiveArtifacts artifacts: 'backend/target/*.jar, frontend/dist/**', fingerprint: true
+            }
+        }
+
+        stage('Docker: build and push to ECR') {
+            steps {
+                sh '''
+                    set -eu
+                    ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+                    REGISTRY="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+                    TAG="$BUILD_NUMBER-$(git rev-parse --short HEAD)"
+
+                    aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+                    for part in backend frontend; do
+                        IMAGE="$REGISTRY/nft-$part:$TAG"
+                        docker build --pull -t "$IMAGE" "$part"
+                        docker push "$IMAGE"
+                        docker image rm "$IMAGE"
+                    done
+                    docker logout "$REGISTRY"
+                '''
+            }
+        }
+    }
+}

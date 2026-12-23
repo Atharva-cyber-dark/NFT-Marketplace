@@ -1,0 +1,5 @@
+# Jenkins builds the site first (npm run build), then this image serves it.
+FROM nginxinc/nginx-unprivileged:stable-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY dist /usr/share/nginx/html
+EXPOSE 8080
